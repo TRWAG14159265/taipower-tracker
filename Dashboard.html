@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台電發電與碳排互動儀表板</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='88'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #e5e7eb;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --green: #059669;
+      --green-bg: #ecfdf5;
+      --blue-bg: #eff6ff;
+      --amber: #b45309;
+      --amber-bg: #fef3c7;
+      --grid: rgba(15, 23, 42, 0.08);
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
+    }
+    html[data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #263348;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #60a5fa;
+      --green: #34d399;
+      --green-bg: rgba(16, 185, 129, 0.14);
+      --blue-bg: rgba(59, 130, 246, 0.14);
+      --amber: #fbbf24;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --grid: rgba(148, 163, 184, 0.16);
+      --shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', 'Microsoft JhengHei', system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 16px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 16px;
+    }
+    .title h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 8px; }
+    .subtitle { font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, button, a.btn {
+      font: inherit; font-size: 13px; padding: 7px 12px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      cursor: pointer; text-decoration: none;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); }
+    button.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .tabs {
+      display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px;
+      border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; box-shadow: var(--shadow);
+    }
+    .kpi.green { background: var(--green-bg); border-color: transparent; }
+    .kpi.blue { background: var(--blue-bg); border-color: transparent; }
+    .kpi.amber { background: var(--amber-bg); border-color: transparent; }
+    .kpi-label { font-size: 12px; color: var(--muted); }
+    .kpi-val { font-size: 24px; font-weight: 700; margin: 2px 0; }
+    .kpi-sub { font-size: 12px; color: var(--muted); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; box-shadow: var(--shadow); margin-bottom: 16px;
+    }
+    .card-header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 8px; margin-bottom: 12px;
+    }
+    .card-title { font-size: 15px; font-weight: 600; margin: 0; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+    .chart-wrap { position: relative; height: 320px; width: 100%; }
+    .chart-wrap.sm { height: 250px; }
+    .pill-group { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; font-size: 12px;
+      padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border);
+      background: var(--surface-2); cursor: pointer; user-select: none;
+    }
+    .pill.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: right; }
+    th:first-child, td:first-child { text-align: left; }
+    th { background: var(--surface-2); color: var(--muted); font-weight: 600; }
+    .record-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px;
+    }
+    .record-item {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    }
+    .record-item .label { font-size: 12px; color: var(--muted); }
+    .record-item .val { font-size: 18px; font-weight: 700; margin: 2px 0; }
+    .hidden { display: none !important; }
+    .loading { text-align: center; padding: 48px 16px; color: var(--muted); font-size: 14px; }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; margin-top: 8px; }
+    .links a { color: var(--accent); text-decoration: none; }
+    footer { text-align: center; font-size: 12px; color: var(--muted); margin: 18px 0 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title">
+        <h1>⚡ 台電發電與碳排互動儀表板</h1>
+        <div class="subtitle" id="metaSubtitle">載入資料中...</div>
+      </div>
+      <div class="controls">
+        <button id="refreshBtn" onclick="reloadAll()">🔄 重新整理</button>
+        <button id="themeBtn" onclick="toggleTheme()">🌙 深色</button>
+        <a id="driveLink" class="btn" href="#" target="_blank" rel="noopener">📁 Google Drive</a>
+      </div>
+    </header>
+
+    <div class="tabs">
+      <button class="active" data-tab="day" onclick="switchTab('day')">📈 單日分時曲線</button>
+      <button data-tab="trend" onclick="switchTab('trend')">📊 跨日趨勢與紀錄榜</button>
+      <button data-tab="compare" onclick="switchTab('compare')">🔀 多日疊圖比較</button>
+      <button data-tab="legacy" onclick="switchTab('legacy')">🏛️ 歷史（台電自有）</button>
+    </div>
+
+    <div id="loadingBox" class="loading">正在讀取 Google Drive 上的台電歷史資料...</div>
+
+    <div id="appContent" class="hidden">
+      <!-- 共用頂部 KPI 卡片（顯示目前選取日期） -->
+      <div class="kpi-grid">
+        <div class="kpi green">
+          <div class="kpi-label">日均碳排強度（IPCC）</div>
+          <div class="kpi-val" id="kpiCarbon">-</div>
+          <div class="kpi-sub" id="kpiCarbonSub">kg CO₂e/kWh</div>
+        </div>
+        <div class="kpi blue">
+          <div class="kpi-label">綠能占比（風/光/水/其他）</div>
+          <div class="kpi-val" id="kpiRenewable">-</div>
+          <div class="kpi-sub" id="kpiRenewableSub">再生能源合計</div>
+        </div>
+        <div class="kpi amber">
+          <div class="kpi-label">當日尖峰負載</div>
+          <div class="kpi-val" id="kpiPeak">-</div>
+          <div class="kpi-sub" id="kpiPeakSub">-</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">最新／平均淨負載</div>
+          <div class="kpi-val" id="kpiAvg">-</div>
+          <div class="kpi-sub" id="kpiAvgSub">-</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">最乾淨時段</div>
+          <div class="kpi-val" id="kpiCleanTime">-</div>
+          <div class="kpi-sub" id="kpiCleanVal">-</div>
+        </div>
+      </div>
+
+      <!-- TAB 1: 單日分時曲線 -->
+      <section id="tab-day">
+        <div class="card">
+          <div class="card-header">
+            <div class="controls">
+              <label for="dateSelect" style="font-size:13px;color:var(--muted);">選擇日期：</label>
+              <select id="dateSelect" onchange="onDateChange()"></select>
+              <span id="daySampleBadge" style="font-size:12px;color:var(--muted);"></span>
+            </div>
+            <div class="controls">
+              <button id="modeMwBtn" class="active" onclick="setStackMode('mw')">MW 絕對值</button>
+              <button id="modePctBtn" onclick="setStackMode('pct')">% 占比</button>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="fuelStackChart"></canvas></div>
+          <div class="links" id="dayFileLinks"></div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">碳排強度曲線（kg CO₂e/kWh）</h3>
+            </div>
+            <div class="chart-wrap sm"><canvas id="carbonLineChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">儲能充放電曲線（MW）</h3>
+            </div>
+            <div class="chart-wrap sm"><canvas id="storageChart"></canvas></div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">各能源別占比圓環圖</h3>
+            </div>
+            <div class="chart-wrap sm"><canvas id="fuelDoughnutChart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">能源別平均出力明細</h3>
+            </div>
+            <table>
+              <thead>
+                <tr><th>能源別</th><th>平均 (MW)</th><th>估算全日 (MWh)</th><th>占比 (%)</th></tr>
+              </thead>
+              <tbody id="fuelTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 跨日趨勢與紀錄榜 -->
+      <section id="tab-trend" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">🏆 歷史破紀錄排行榜</h3>
+          </div>
+          <div class="record-grid" id="recordsGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">每日平均碳排強度 vs. 綠能占比</h3>
+            <div class="controls">
+              <button class="range-btn active" data-days="7" onclick="setTrendRange(7)">近 7 天</button>
+              <button class="range-btn" data-days="30" onclick="setTrendRange(30)">近 30 天</button>
+              <button class="range-btn" data-days="9999" onclick="setTrendRange(9999)">全部</button>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="trendCarbonChart"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">每日平均淨負載 vs. 尖峰負載（MW）</h3>
+          </div>
+          <div class="chart-wrap sm"><canvas id="trendLoadChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 多日疊圖比較 -->
+      <section id="tab-compare" class="hidden">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">選擇要疊圖比較的日期（最多 7 天）</h3>
+            <div class="controls">
+              <select id="compareMetric" onchange="renderCompareChart()">
+                <option value="總計_MW">總淨負載 (MW)</option>
+                <option value="碳排強度_kg_kWh">碳排強度 (kg CO₂e/kWh)</option>
+                <option value="風力">風力發電 (MW)</option>
+                <option value="太陽能">太陽能發電 (MW)</option>
+                <option value="燃氣">台電燃氣 (MW)</option>
+                <option value="燃煤">台電燃煤 (MW)</option>
+                <option value="儲能淨值">儲能淨出力 (放電+充電 MW)</option>
+              </select>
+              <button onclick="loadCompareData()">套用比較</button>
+            </div>
+          </div>
+          <div class="pill-group" id="compareDatePills" style="margin-bottom:14px;"></div>
+          <div class="chart-wrap"><canvas id="compareChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: 歷史（台電自有機組 d006010，獨立口徑） -->
+      <section id="tab-legacy" class="hidden">
+        <div class="card" style="background:var(--amber-bg);border-color:transparent;">
+          <div style="font-size:13px;">
+            ⚠️ <b>口徑說明：</b>此分頁資料來自 <code>歷史_台電自有機組</code>（台電 <code>d006010</code>），<b>僅含台電自有已取得電業執照之機組</b>（不含民營電廠 IPP 與多數外購綠電），故與上方「全系統」數值分開呈現、互不混用。
+            <span id="legacyMetaText" style="margin-left:8px;font-weight:600;"></span>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">歷史每日平均發電量 (MW) vs. 碳排強度 (kg CO₂e/kWh)</h3>
+            <a id="legacyFolderLink" class="btn" href="#" target="_blank" rel="noopener">📁 歷史資料夾</a>
+          </div>
+          <div class="chart-wrap"><canvas id="legacyTrendChart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">歷史單日 10 分鐘曲線</h3>
+            <div class="controls">
+              <select id="legacyDateSelect" onchange="onLegacyDateChange()"></select>
+              <span id="legacyDayBadge" class="subtitle"></span>
+            </div>
+          </div>
+          <div class="chart-wrap"><canvas id="legacyDayChart"></canvas></div>
+        </div>
+      </section>
+    </div>
+
+    <footer>資料來源：台電官方開放資料 d006001/001.json ｜ 碳排係數：IPCC 生命週期中位數（儲能不重複計排）</footer>
+  </div>
+
+  <script>
+    const FUEL_COLORS = {
+      '燃氣': '#059669',
+      '民營電廠-燃氣': '#14b8a6',
+      '燃煤': '#ea580c',
+      '民營電廠-燃煤': '#fb923c',
+      '汽電共生': '#eab308',
+      '燃料油': '#dc2626',
+      '輕油': '#6b7280',
+      '太陽能': '#facc15',
+      '風力': '#0284c7',
+      '水力': '#2563eb',
+      '儲能': '#8b5cf6',
+      '其它再生能源': '#10b981',
+      '儲能負載': '#c4b5fd',
+      '核能': '#a21caf',
+    };
+    const COMPARE_PALETTE = ['#2563eb', '#e11d48', '#059669', '#d97706', '#7c3aed', '#0891b2', '#4b5563'];
+
+    let state = {
+      meta: null,
+      currentDay: null,
+      stackMode: 'mw',
+      trendDays: 7,
+      compareDates: [],
+      dayCache: {},
+      charts: {},
+    };
+
+    (function initTheme() {
+      const saved = localStorage.getItem('tp_theme') || 'light';
+      document.documentElement.setAttribute('data-theme', saved);
+      updateThemeBtn();
+    })();
+
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('tp_theme', next);
+      updateThemeBtn();
+      reRenderActiveCharts();
+    }
+    function updateThemeBtn() {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      document.getElementById('themeBtn').textContent = isDark ? '☀️ 淺色' : '🌙 深色';
+    }
+    function cssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === tab));
+      ['day', 'trend', 'compare', 'legacy'].forEach((id) => {
+        document.getElementById('tab-' + id).classList.toggle('hidden', id !== tab);
+      });
+      if (tab === 'trend') renderTrendCharts();
+      if (tab === 'compare') {
+        if (state.compareDates.length === 0) {
+          state.compareDates = state.meta.dates.slice(0, 3);
+          renderComparePills();
+        }
+        loadCompareData();
+      }
+      if (tab === 'legacy') ensureLegacyLoaded();
+    }
+
+    function reloadAll() {
+      state.dayCache = {};
+      document.getElementById('loadingBox').classList.remove('hidden');
+      document.getElementById('appContent').classList.add('hidden');
+      google.script.run.withSuccessHandler(onMetaLoaded).withFailureHandler(onError).apiGetDashboardMeta();
+    }
+
+    function onMetaLoaded(meta) {
+      state.meta = meta;
+      document.getElementById('driveLink').href = meta.folderUrl || '#';
+      document.getElementById('metaSubtitle').textContent =
+        `已收錄 ${meta.dates.length} 天資料（最新：${meta.dates[0] || '-'}）`;
+
+      const sel = document.getElementById('dateSelect');
+      sel.innerHTML = meta.dates.map((d) => `<option value="${d}">${d}</option>`).join('');
+
+      renderRecords();
+      renderComparePills();
+
+      if (meta.dates.length > 0) {
+        loadDay(meta.dates[0]);
+      } else {
+        document.getElementById('loadingBox').textContent = '目前尚無歷史資料。';
+      }
+    }
+
+    function onDateChange() {
+      const d = document.getElementById('dateSelect').value;
+      if (d) loadDay(d);
+    }
+
+    function loadDay(dateStr) {
+      if (state.dayCache[dateStr]) {
+        state.currentDay = state.dayCache[dateStr];
+        renderDayAll();
+        return;
+      }
+      google.script.run
+        .withSuccessHandler((day) => {
+          if (!day) return;
+          state.dayCache[dateStr] = day;
+          state.currentDay = day;
+          document.getElementById('loadingBox').classList.add('hidden');
+          document.getElementById('appContent').classList.remove('hidden');
+          renderDayAll();
+        })
+        .withFailureHandler(onError)
+        .apiGetDayData(dateStr);
+    }
+
+    function setStackMode(mode) {
+      state.stackMode = mode;
+      document.getElementById('modeMwBtn').classList.toggle('active', mode === 'mw');
+      document.getElementById('modePctBtn').classList.toggle('active', mode === 'pct');
+      renderFuelStackChart();
+    }
+
+    function renderDayAll() {
+      const d = state.currentDay;
+      if (!d) return;
+      const s = d.summary;
+
+      document.getElementById('kpiCarbon').textContent = s.avg_carbon_kg_per_kwh ?? '-';
+      document.getElementById('kpiCarbonSub').textContent = `kg CO₂e/kWh（最高 ${s.max_carbon_kg_per_kwh} @ ${s.max_carbon_time || '-'}）`;
+      document.getElementById('kpiRenewable').textContent = (s.renewable_pct ?? 0) + '%';
+      document.getElementById('kpiRenewableSub').textContent = `風最高 ${fmt(s.max_wind_mw)} / 光最高 ${fmt(s.max_solar_mw)} MW`;
+      document.getElementById('kpiPeak').textContent = fmt(s.peak_load_mw) + ' MW';
+      document.getElementById('kpiPeakSub').textContent = `出現於 ${s.peak_time || '-'}`;
+      document.getElementById('kpiAvg').textContent = fmt(s.avg_load_mw) + ' MW';
+      document.getElementById('kpiAvgSub').textContent = `估算全日 ${fmt(s.total_energy_mwh)} MWh`;
+      document.getElementById('kpiCleanTime').textContent = s.min_carbon_time || '-';
+      document.getElementById('kpiCleanVal').textContent = `${s.min_carbon_kg_per_kwh ?? '-'} kg CO₂e/kWh`;
+
+      document.getElementById('daySampleBadge').textContent = `樣本數：${d.sample_count} / 144 筆`;
+      const links = [];
+      if (d.csvUrl) links.push(`<a href="${d.csvUrl}" target="_blank">📄 下載 ${d.date}.csv</a>`);
+      if (d.jsonUrl) links.push(`<a href="${d.jsonUrl}" target="_blank">🧾 檢視 ${d.date}.json</a>`);
+      document.getElementById('dayFileLinks').innerHTML = links.join(' ｜ ');
+
+      renderFuelStackChart();
+      renderCarbonLineChart();
+      renderStorageChart();
+      renderDoughnutChart();
+      renderFuelTable();
+    }
+
+    function destroyChart(key) {
+      if (state.charts[key]) {
+        state.charts[key].destroy();
+        state.charts[key] = null;
+      }
+    }
+
+    function baseScales() {
+      return {
+        x: { ticks: { color: cssVar('--muted') }, grid: { color: cssVar('--grid') } },
+        y: { ticks: { color: cssVar('--muted') }, grid: { color: cssVar('--grid') } },
+      };
+    }
+
+    function renderFuelStackChart() {
+      const d = state.currentDay;
+      if (!d) return;
+      destroyChart('stack');
+      const labels = d.records.map((r) => r['時間']);
+      const fuels = d.columns.filter((c) => c !== '時間' && c !== '總計_MW' && c !== '碳排強度_kg_kWh' && c !== '儲能負載');
+
+      const datasets = fuels.map((fuel) => {
+        const vals = d.records.map((r) => {
+          if (state.stackMode === 'pct') {
+            const posSum = fuels.reduce((a, f) => a + Math.max(Number(r[f] || 0), 0), 0);
+            return posSum > 0 ? Number(((Math.max(Number(r[fuel] || 0), 0) / posSum) * 100).toFixed(2)) : 0;
+          }
+          return Math.max(Number(r[fuel] || 0), 0);
+        });
+        const color = FUEL_COLORS[fuel] || '#64748b';
+        return {
+          label: fuel,
+          data: vals,
+          backgroundColor: color + 'CC',
+          borderColor: color,
+          borderWidth: 1,
+          fill: true,
+          pointRadius: 0,
+          tension: 0.25,
+          stack: 'gen',
+        };
+      });
+
+      const scales = baseScales();
+      scales.y.stacked = true;
+      scales.y.max = state.stackMode === 'pct' ? 100 : undefined;
+      scales.y.title = { display: true, text: state.stackMode === 'pct' ? '占比 (%)' : 'MW', color: cssVar('--muted') };
+
+      state.charts.stack = new Chart(document.getElementById('fuelStackChart'), {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'bottom', labels: { color: cssVar('--text'), boxWidth: 12 } } },
+          scales,
+        },
+      });
+    }
+
+    function renderCarbonLineChart() {
+      const d = state.currentDay;
+      destroyChart('carbon');
+      state.charts.carbon = new Chart(document.getElementById('carbonLineChart'), {
+        type: 'line',
+        data: {
+          labels: d.records.map((r) => r['時間']),
+          datasets: [{
+            label: '碳排強度 (kg CO₂e/kWh)',
+            data: d.records.map((r) => Number(r['碳排強度_kg_kWh'] || 0)),
+            borderColor: cssVar('--green'),
+            backgroundColor: cssVar('--green-bg'),
+            fill: true,
+            pointRadius: 0,
+            tension: 0.25,
+          }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: cssVar('--text') } } },
+          scales: baseScales(),
+        },
+      });
+    }
+
+    function renderStorageChart() {
+      const d = state.currentDay;
+      destroyChart('storage');
+      state.charts.storage = new Chart(document.getElementById('storageChart'), {
+        type: 'line',
+        data: {
+          labels: d.records.map((r) => r['時間']),
+          datasets: [
+            {
+              label: '儲能放電 (+MW)',
+              data: d.records.map((r) => Number(r['儲能'] || 0)),
+              borderColor: '#8b5cf6', backgroundColor: '#8b5cf633', fill: true, pointRadius: 0, tension: 0.25,
+            },
+            {
+              label: '儲能負載/充電 (-MW)',
+              data: d.records.map((r) => Number(r['儲能負載'] || 0)),
+              borderColor: '#ef4444', backgroundColor: '#ef444433', fill: true, pointRadius: 0, tension: 0.25,
+            },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: cssVar('--text') } } },
+          scales: baseScales(),
+        },
+      });
+    }
+
+    function renderDoughnutChart() {
+      const d = state.currentDay;
+      destroyChart('doughnut');
+      const items = (d.summary.by_fuel || []).filter((f) => f.share_pct > 0).sort((a, b) => b.share_pct - a.share_pct);
+      state.charts.doughnut = new Chart(document.getElementById('fuelDoughnutChart'), {
+        type: 'doughnut',
+        data: {
+          labels: items.map((f) => `${f.fuel} (${f.share_pct}%)`),
+          datasets: [{
+            data: items.map((f) => f.share_pct),
+            backgroundColor: items.map((f) => FUEL_COLORS[f.fuel] || '#64748b'),
+            borderWidth: 1,
+          }],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { position: 'right', labels: { color: cssVar('--text'), boxWidth: 12 } } },
+        },
+      });
+    }
+
+    function renderFuelTable() {
+      const items = [...(state.currentDay.summary.by_fuel || [])].sort((a, b) => b.share_pct - a.share_pct);
+      document.getElementById('fuelTableBody').innerHTML = items.map(
+        (f) => `<tr><td>${f.fuel}</td><td>${fmt(f.avg_mw)}</td><td>${fmt(f.energy_mwh)}</td><td><strong>${f.share_pct.toFixed(2)}%</strong></td></tr>`
+      ).join('');
+    }
+
+    function renderRecords() {
+      const r = state.meta.records || {};
+      const cards = [
+        { label: '🌱 最低日均碳排', val: r.minCarbon ? `${r.minCarbon.avg_carbon_kg_per_kwh} kg/kWh` : '-', date: r.minCarbon?.date },
+        { label: '💚 最高綠能占比', val: r.maxRenewable ? `${r.maxRenewable.renewable_pct}%` : '-', date: r.maxRenewable?.date },
+        { label: '💨 最高風力發電', val: r.maxWind ? `${fmt(r.maxWind.max_wind_mw)} MW` : '-', date: r.maxWind?.date },
+        { label: '☀️ 最高太陽能', val: r.maxSolar ? `${fmt(r.maxSolar.max_solar_mw)} MW` : '-', date: r.maxSolar?.date },
+        { label: '⚡ 最高尖峰負載', val: r.maxPeak ? `${fmt(r.maxPeak.peak_load_mw)} MW` : '-', date: r.maxPeak ? `${r.maxPeak.date} ${r.maxPeak.peak_time}` : '' },
+      ];
+      document.getElementById('recordsGrid').innerHTML = cards.map(
+        (c) => `<div class="record-item"><div class="label">${c.label}</div><div class="val">${c.val}</div><div class="label">${c.date || '-'}</div></div>`
+      ).join('');
+    }
+
+    function setTrendRange(days) {
+      state.trendDays = days;
+      document.querySelectorAll('.range-btn').forEach((b) => b.classList.toggle('active', Number(b.dataset.days) === days));
+      renderTrendCharts();
+    }
+
+    function renderTrendCharts() {
+      const rows = (state.meta.summaryRows || []).slice(-state.trendDays);
+      const labels = rows.map((r) => r.date.slice(5));
+
+      destroyChart('trendCarbon');
+      state.charts.trendCarbon = new Chart(document.getElementById('trendCarbonChart'), {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [
+            {
+              type: 'line', label: '日均碳排 (kg/kWh)', yAxisID: 'y',
+              data: rows.map((r) => Number(r.avg_carbon_kg_per_kwh || 0)),
+              borderColor: '#059669', backgroundColor: '#059669', tension: 0.25,
+            },
+            {
+              type: 'bar', label: '綠能占比 (%)', yAxisID: 'y1',
+              data: rows.map((r) => Number(r.renewable_pct || 0)),
+              backgroundColor: '#2563eb88', borderRadius: 4,
+            },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: cssVar('--text') } } },
+          scales: {
+            x: { ticks: { color: cssVar('--muted') }, grid: { color: cssVar('--grid') } },
+            y: { position: 'left', ticks: { color: '#059669' }, grid: { color: cssVar('--grid') }, title: { display: true, text: 'kg CO₂e/kWh', color: '#059669' } },
+            y1: { position: 'right', ticks: { color: '#2563eb' }, grid: { drawOnChartArea: false }, title: { display: true, text: '%', color: '#2563eb' } },
+          },
+        },
+      });
+
+      destroyChart('trendLoad');
+      state.charts.trendLoad = new Chart(document.getElementById('trendLoadChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [
+            { label: '尖峰負載 (MW)', data: rows.map((r) => Number(r.peak_load_mw || 0)), borderColor: '#d97706', tension: 0.25 },
+            { label: '平均負載 (MW)', data: rows.map((r) => Number(r.avg_load_mw || 0)), borderColor: '#2563eb', tension: 0.25 },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: cssVar('--text') } } },
+          scales: baseScales(),
+        },
+      });
+    }
+
+    function renderComparePills() {
+      const box = document.getElementById('compareDatePills');
+      box.innerHTML = state.meta.dates.slice(0, 30).map((d) => {
+        const sel = state.compareDates.includes(d) ? 'selected' : '';
+        return `<span class="pill ${sel}" onclick="toggleCompareDate('${d}')">${d}</span>`;
+      }).join('');
+    }
+
+    function toggleCompareDate(d) {
+      const idx = state.compareDates.indexOf(d);
+      if (idx >= 0) {
+        state.compareDates.splice(idx, 1);
+      } else if (state.compareDates.length < 7) {
+        state.compareDates.push(d);
+      }
+      renderComparePills();
+    }
+
+    function loadCompareData() {
+      const missing = state.compareDates.filter((d) => !state.dayCache[d]);
+      if (missing.length === 0) {
+        renderCompareChart();
+        return;
+      }
+      google.script.run
+        .withSuccessHandler((res) => {
+          Object.keys(res || {}).forEach((d) => { state.dayCache[d] = res[d]; });
+          renderCompareChart();
+        })
+        .withFailureHandler(onError)
+        .apiGetMultiDayData(missing);
+    }
+
+    function renderCompareChart() {
+      const metric = document.getElementById('compareMetric').value;
+      const allTimes = [];
+      for (let h = 0; h < 24; h++) {
+        for (let m = 0; m < 60; m += 10) {
+          allTimes.push(String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'));
+        }
+      }
+
+      const datasets = state.compareDates.sort().map((dateStr, i) => {
+        const day = state.dayCache[dateStr];
+        const map = {};
+        if (day) {
+          day.records.forEach((r) => {
+            map[r['時間']] = metric === '儲能淨值'
+              ? Number(r['儲能'] || 0) + Number(r['儲能負載'] || 0)
+              : Number(r[metric] || 0);
+          });
+        }
+        return {
+          label: dateStr,
+          data: allTimes.map((t) => (map[t] !== undefined ? map[t] : null)),
+          borderColor: COMPARE_PALETTE[i % COMPARE_PALETTE.length],
+          spanGaps: true,
+          pointRadius: 0,
+          tension: 0.25,
+        };
+      });
+
+      destroyChart('compare');
+      state.charts.compare = new Chart(document.getElementById('compareChart'), {
+        type: 'line',
+        data: { labels: allTimes, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'bottom', labels: { color: cssVar('--text') } } },
+          scales: baseScales(),
+        },
+      });
+    }
+
+    function reRenderActiveCharts() {
+      if (state.currentDay) renderDayAll();
+      if (!document.getElementById('tab-trend').classList.contains('hidden')) renderTrendCharts();
+      if (!document.getElementById('tab-compare').classList.contains('hidden')) renderCompareChart();
+      if (!document.getElementById('tab-legacy').classList.contains('hidden') && state.legacyMeta) {
+        renderLegacyTrend();
+        if (state.legacyDay) renderLegacyDay(state.legacyDay);
+      }
+    }
+
+    function ensureLegacyLoaded() {
+      if (state.legacyMeta) return;
+      document.getElementById('legacyMetaText').textContent = '載入中...';
+      google.script.run.withSuccessHandler((lm) => {
+        state.legacyMeta = lm;
+        if (!lm.exists || !lm.dates.length) {
+          document.getElementById('legacyMetaText').textContent = '（尚未在「歷史_台電自有機組」資料夾找到資料）';
+          return;
+        }
+        document.getElementById('legacyFolderLink').href = lm.folderUrl || '#';
+        document.getElementById('legacyMetaText').textContent = `已載入 ${lm.dates.length} 天（${lm.dates[lm.dates.length - 1]} ~ ${lm.dates[0]}）`;
+        document.getElementById('legacyDateSelect').innerHTML = lm.dates.map((d) => `<option value="${d}">${d}</option>`).join('');
+        renderLegacyTrend();
+        loadLegacyDay(lm.dates[0]);
+      }).withFailureHandler(onError).apiGetLegacyMeta();
+    }
+
+    function onLegacyDateChange() {
+      const d = document.getElementById('legacyDateSelect').value;
+      if (d) loadLegacyDay(d);
+    }
+
+    function loadLegacyDay(dateStr) {
+      google.script.run.withSuccessHandler((day) => {
+        if (!day) return;
+        state.legacyDay = day;
+        renderLegacyDay(day);
+      }).withFailureHandler(onError).apiGetLegacyDay(dateStr);
+    }
+
+    function renderLegacyTrend() {
+      const rows = (state.legacyMeta.summaryRows || []);
+      destroyChart('legacyTrend');
+      state.charts.legacyTrend = new Chart(document.getElementById('legacyTrendChart'), {
+        type: 'bar',
+        data: {
+          labels: rows.map((r) => r.date.slice(5)),
+          datasets: [
+            { type: 'line', label: '日均碳排 (kg/kWh)', yAxisID: 'y', data: rows.map((r) => Number(r.avg_carbon_kg_per_kwh || 0)), borderColor: '#059669', tension: 0.25, pointRadius: 1 },
+            { type: 'bar', label: '平均發電 (MW)', yAxisID: 'y1', data: rows.map((r) => Number(r.avg_load_mw || 0)), backgroundColor: '#64748b88', borderRadius: 2 },
+          ],
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: cssVar('--text') } } },
+          scales: {
+            x: { ticks: { color: cssVar('--muted') }, grid: { color: cssVar('--grid') } },
+            y: { position: 'left', ticks: { color: '#059669' }, grid: { color: cssVar('--grid') }, title: { display: true, text: 'kg/kWh', color: '#059669' } },
+            y1: { position: 'right', ticks: { color: '#64748b' }, grid: { drawOnChartArea: false }, title: { display: true, text: 'MW', color: '#64748b' } },
+          },
+        },
+      });
+    }
+
+    function renderLegacyDay(day) {
+      destroyChart('legacyDay');
+      const s = day.summary || {};
+      document.getElementById('legacyDayBadge').textContent = `${day.sample_count} 筆｜均 ${fmt(s.avg_load_mw)} MW｜尖峰 ${fmt(s.peak_load_mw)} MW (${s.peak_time || '-'})｜碳排 ${s.avg_carbon_kg_per_kwh ?? '-'} kg/kWh`;
+      const labels = (day.records || []).map((r) => r['時間']);
+      const fuels = (day.columns || []).filter((c) => c !== '時間' && c !== '總計_MW' && c !== '碳排強度_kg_kWh' && c !== '儲能負載');
+      const datasets = fuels.map((fuel) => ({
+        label: fuel,
+        data: (day.records || []).map((r) => Math.max(Number(r[fuel] || 0), 0)),
+        backgroundColor: (FUEL_COLORS[fuel] || '#64748b') + 'CC',
+        borderColor: FUEL_COLORS[fuel] || '#64748b',
+        borderWidth: 1, fill: true, pointRadius: 0, tension: 0.2, stack: 'lg',
+      }));
+      const scales = baseScales();
+      scales.y.stacked = true;
+      scales.y.title = { display: true, text: 'MW', color: cssVar('--muted') };
+      state.charts.legacyDay = new Chart(document.getElementById('legacyDayChart'), {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { position: 'bottom', labels: { color: cssVar('--text'), boxWidth: 12 } } },
+          scales,
+        },
+      });
+    }
+
+    function fmt(n) {
+      const v = Number(n);
+      return isNaN(v) ? '-' : v.toLocaleString('en-US', { maximumFractionDigits: 1 });
+    }
+
+    function onError(err) {
+      document.getElementById('loadingBox').textContent = '載入失敗：' + (err && err.message ? err.message : err);
+    }
+
+    reloadAll();
+  </script>
+</body>
+</html>
