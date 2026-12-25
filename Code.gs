@@ -1024,17 +1024,41 @@ function syncToGitHub() {
   };
   githubUpsertFile_(repo, token, 'docs/data/meta.json', JSON.stringify(cleanMeta), 'chore: update taipower meta.json');
 
-  // 同步最新日期的單日明細 JSON
-  if (meta.dates.length > 0) {
-    const latestDate = meta.dates[0];
-    const day = apiGetDayData(latestDate);
+  // 取得 GitHub 上已存在的 docs/data/days/ 檔名，自動補齊缺漏的歷史日期並更新最新 2 天
+  const existingDays = githubListDirFiles_(repo, token, 'docs/data/days');
+  const datesToSync = meta.dates.filter((d, idx) => idx < 2 || !existingDays.has(`${d}.json`));
+  let syncedCount = 0;
+  datesToSync.forEach((dateStr) => {
+    const day = apiGetDayData(dateStr);
     if (day) {
       delete day.csvUrl;
       delete day.jsonUrl;
-      githubUpsertFile_(repo, token, `docs/data/days/${latestDate}.json`, JSON.stringify(day), `chore: update ${latestDate}.json`);
+      githubUpsertFile_(repo, token, `docs/data/days/${dateStr}.json`, JSON.stringify(day), `chore: update ${dateStr}.json`);
+      syncedCount++;
+    }
+  });
+  Logger.log('[GitHub Sync] 已同步 meta.json 與 %s 天單日資料（%s）至 %s', syncedCount, datesToSync.join(', '), repo);
+}
+
+function githubListDirFiles_(repo, token, dirPath) {
+  const apiUrl = `https://api.github.com/repos/${repo}/contents/${dirPath}`;
+  const resp = UrlFetchApp.fetch(apiUrl, {
+    method: 'get',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'taipower-tracker-gas',
+    },
+    muteHttpExceptions: true,
+  });
+  const set = new Set();
+  if (resp.getResponseCode() === 200) {
+    const items = JSON.parse(resp.getContentText());
+    if (Array.isArray(items)) {
+      items.forEach((it) => { if (it && it.name) set.add(it.name); });
     }
   }
-  Logger.log('[GitHub Sync] 已同步 meta.json 與最新單日資料至 %s', repo);
+  return set;
 }
 
 function githubUpsertFile_(repo, token, path, textContent, message) {
